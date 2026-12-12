@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dm32-rf-led-checks
+  group: dm32-rf-led-checks-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -64,6 +64,7 @@ jobs:
           done
 
   firmware:
+    needs: host-regression
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
