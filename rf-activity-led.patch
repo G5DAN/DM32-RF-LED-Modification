@@ -49,13 +49,36 @@ higher-priority LED indications retain priority.
 +#if CONFIG_DSTAR
 +	digital = digital || sm->view.ch.mode == RADIO_MODE_DSTAR;
 +#endif
++	// A call can be decoded but filtered (wrong talkgroup/NAC/RAN); that is not undecoded RF activity.
++	bool decoded = green;
++#if CONFIG_DMR
++	decoded = decoded || (sm->view.ch.mode == RADIO_MODE_DMR &&
++		(sm->view.dmr.state == RDMR_RX || sm->view.dmr.state == RDMR_RX_OTHER));
++#endif
++#if CONFIG_P25
++	decoded = decoded || (sm->view.ch.mode == RADIO_MODE_P25 && (sm->view.p25.flags & RADIO_P25_RX) != 0);
++#endif
++#if CONFIG_NXDN
++	decoded = decoded || (sm->view.ch.mode == RADIO_MODE_NXDN && (sm->view.nxdn.flags & RADIO_NXDN_RX) != 0);
++#endif
++#if CONFIG_YSF
++	decoded = decoded || (sm->view.ch.mode == RADIO_MODE_YSF && (sm->view.ysf.flags & RADIO_YSF_RX) != 0);
++#endif
++#if CONFIG_M17
++	decoded = decoded || (sm->view.ch.mode == RADIO_MODE_M17 && (sm->view.m17.flags & RADIO_M17_RX) != 0);
++#endif
++#if CONFIG_DSTAR
++	decoded = decoded || (sm->view.ch.mode == RADIO_MODE_DSTAR && sm->view.dstar.rx);
++#endif
++	// The published RSSI is peak-held; don't mistake the tail of a just-decoded call for a new carrier.
++	bool recent_rx = sm->view.last_rx_ms != 0 && sm->led_now - sm->view.last_rx_ms < RADIO_RSSI_HOLD_MS;
 +	// RSSI threshold follows the existing DMR scan calibration: SQL 1 is -112 dBm, +3 dB per level.
 +	// Apply 3 dB release hysteresis and a 150 ms hold to bridge gaps between modem bursts.
 +	bool scanning = false;
 +#if CONFIG_SCAN
 +	scanning = scan_on(&sm->scan);
 +#endif
-+	if (green || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping || scanning) {
++	if (decoded || recent_rx || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping || scanning) {
 +		sm->rf_led_active = false;
 +	} else {
 +		int16_t threshold = RADIO_DMR_SQL_L1_DBM;
@@ -73,3 +96,21 @@ higher-priority LED indications retain priority.
 +		}
 +	}
 +	led_signals(sm, &red, &green);
+--- a/tests/host/radioCoreTest.c
++++ b/tests/host/radioCoreTest.c
+@@ -56724,3 +56724,14 @@
+ static void test_dmr_rx(void)
+ {
+-	dmr_start(false);
++	dmr_start(false);
++
++	// An undecoded carrier flashes red/green, then clears after the RSSI peak-hold and LED hold expire.
++	hw.st.rssi_dbm = -85;
++	run(RADIO_POLL_MS);
++	CHECK(sm.view.state == RS_IDLE && hw.led[LED_RED] != hw.led[LED_GREEN]);
++	bool rf_red = hw.led[LED_RED], rf_green = hw.led[LED_GREEN];
++	run(250);
++	CHECK(hw.led[LED_RED] != rf_red && hw.led[LED_GREEN] != rf_green);
++	hw.st.rssi_dbm = -125;
++	run(RADIO_RSSI_HOLD_MS + RADIO_LED_RF_ACTIVITY_HOLD_MS + 2 * RADIO_POLL_MS);
++	CHECK(!hw.led[LED_RED] && !hw.led[LED_GREEN]);
