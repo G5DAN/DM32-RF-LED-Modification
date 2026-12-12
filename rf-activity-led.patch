@@ -27,7 +27,7 @@ higher-priority LED indications retain priority.
 +		timed = true;
 +	}
 +	sm->led_timed = timed;
-@@ -629,1 +629,40 @@
+@@ -629,1 +629,44 @@
 -	led_signals(sm, &red, &green);
 +	// Only modes with digital voice decoders are eligible. Keep this conditional so reduced builds compile too.
 +	bool digital = false;
@@ -51,7 +51,11 @@ higher-priority LED indications retain priority.
 +#endif
 +	// RSSI threshold follows the existing DMR scan calibration: SQL 1 is -112 dBm, +3 dB per level.
 +	// Apply 3 dB release hysteresis and a 150 ms hold to bridge gaps between modem bursts.
-+	if (green || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping) {
++	bool scanning = false;
++#if CONFIG_SCAN
++	scanning = scan_on(&sm->scan);
++#endif
++	if (green || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping || scanning) {
 +		sm->rf_led_active = false;
 +	} else {
 +		int16_t threshold = RADIO_DMR_SQL_L1_DBM;
