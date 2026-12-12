@@ -48,26 +48,8 @@ jobs:
           spec.loader.exec_module(module)
           tree = root / "build" / "rf-led-host-check"
           module.prepare(tree, dstar=True)
-          patch = pathlib.Path("rf-activity-led.patch").resolve()
-          result = subprocess.run(["git", "apply", "--binary", str(patch)], cwd=tree, text=True, capture_output=True)
-          if result.returncode:
-              print(result.stdout)
-              print(result.stderr)
-              for filename, needles in {
-                  "core/radio/radio_sm.h": ["RADIO_LED_DENY_STEPS", "led_timed"],
-                  "core/radio/radio_sm.c": ["sm->led_timed = timed;", "led_signals(sm, &red, &green);"],
-                  "tests/host/radioCoreTest.c": ["static void test_dmr_rx(void)", "dmr_start(false);", "CHECK(d->rssi_dbm == -85);", "RDMR_RX_OTHER && d->call.dst == 3100"],
-              }.items():
-                  lines = (tree / filename).read_text(encoding="utf-8").splitlines()
-                  print(f"--- {filename} ---")
-                  for needle in needles:
-                      hits = [i for i, line in enumerate(lines) if needle in line]
-                      print(f"needle={needle!r} lines={[i + 1 for i in hits]}")
-                      for i in hits[:3]:
-                          lo, hi = max(0, i - 2), min(len(lines), i + 4)
-                          for n in range(lo, hi):
-                              print(f"{n + 1}: {lines[n]}")
-              raise SystemExit(result.returncode)
+          overlay = pathlib.Path("tools/apply_rf_led_patch.py").resolve()
+          subprocess.run(["python3", str(overlay), str(tree)], check=True)
           print("Integration patch stack and RF LED overlay applied cleanly.")
           PY
 
