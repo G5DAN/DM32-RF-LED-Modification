@@ -19,14 +19,15 @@ higher-priority LED indications retain priority.
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
 @@ -527,1 +527,7 @@
- 	sm->led_timed = timed;
+-	sm->led_timed = timed;
 +	// An undecoded digital carrier has no call state to light the LED. Keep this below existing timed signals.
 +	if (sm->rf_led_active && !*red && !*green) {
 +		*red = ((now / RADIO_LED_RF_ACTIVITY_STEP_MS) & 1u) == 0;
 +		*green = !*red;
 +		timed = true;
 +	}
-@@ -629,1 +629,36 @@
++	sm->led_timed = timed;
+@@ -629,1 +629,40 @@
 -	led_signals(sm, &red, &green);
 +	// Only modes with digital voice decoders are eligible. Keep this conditional so reduced builds compile too.
 +	bool digital = false;
