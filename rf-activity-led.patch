@@ -117,6 +117,6 @@ higher-priority LED indications retain priority.
 @@ -1657,1 +1668,1 @@
 -	CHECK(hw.led[LED_GREEN] && !hw.audio);		// FM speaker path stays off: DMR voice is PCM
 +	CHECK(hw.led[LED_GREEN] && !hw.led[LED_RED] && !hw.audio);	// decoded DMR voice remains solid green
-@@ -1682,1 +1694,2 @@
+@@ -1682,1 +1693,2 @@
  	CHECK(sm.view.state == RS_RX && d->state == RDMR_RX_OTHER && d->call.dst == 3100 && !hw.led[LED_GREEN]);
 +	CHECK(!hw.led[LED_RED]);		// a decoded but filtered call is not raw RF activity
