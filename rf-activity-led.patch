@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+Subject: [PATCH] DM32: flash red/green for undecoded digital RF activity
+
+The existing receive indication remains solid green for decoded digital
+voice. When a supported digital channel has RF above its squelch-derived
+RSSI threshold but no decoded voice, alternate red and green. Existing
+higher-priority LED indications (TX, deny, wake, stuck PTT, LEDs Off and
+scan indication) retain priority.
+
+--- a/core/radio/radio_sm.h
++++ b/core/radio/radio_sm.h
+@@ -1,1 +1,4 @@
+ #define RADIO_LED_DENY_STEPS	6
++#define RADIO_LED_RF_ACTIVITY_STEP_MS	250u
++#define RADIO_LED_RF_ACTIVITY_HOLD_MS	150u
++#define RADIO_LED_RF_ACTIVITY_L1_DBM	(-112)
+@@ -1,1 +1,3 @@
+ 	bool led_timed;			// a timed signal was showing at the last outputs(): the tick keeps calling it
++	uint32_t rf_led_until_ms;	// undecoded digital RF activity: brief hold after RSSI drops
++	bool rf_led_active;
+--- a/core/radio/radio_sm.c
++++ b/core/radio/radio_sm.c
+@@ -1,1 +1,7 @@
++	// An undecoded digital carrier has no call state to light the LED. Keep this below existing timed signals.
++	if (sm->rf_led_active && !*red && !*green) {
++		*red = ((now / RADIO_LED_RF_ACTIVITY_STEP_MS) & 1u) == 0;
++		*green = !*red;
++		timed = true;
++	}
+ 	sm->led_timed = timed;
+@@ -1,1 +1,25 @@
++	// The RSSI meter also sees undecoded digital carriers. Use the DM-32 DMR scan calibration:
++	// SQL 1 opens at -112 dBm, each higher level adds 3 dB. Hysteresis and a short hold bridge burst gaps.
++	bool digital = sm->view.ch.mode != RADIO_MODE_FM && !parked(&sm->view.ch);
++	bool scanning = false;
++#if CONFIG_SCAN
++	scanning = scan_on(&sm->scan);
++#endif
++	if (green || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping || scanning) {
++		sm->rf_led_active = false;
++	} else {
++		int16_t threshold = RADIO_LED_RF_ACTIVITY_L1_DBM;
++		if (sm->view.squelch > 1) {
++			threshold += (int16_t)(sm->view.squelch - 1u) * RADIO_SQL_DB_PER_STEP;
++		}
++		int16_t release = threshold - RADIO_SQL_HYST_DB;
++		if (sm->view.rssi_dbm != 0 && sm->view.rssi_dbm >= threshold) {
++			sm->rf_led_active = true;
++			sm->rf_led_until_ms = sm->led_now + RADIO_LED_RF_ACTIVITY_HOLD_MS;
++		} else if (sm->rf_led_active && sm->view.rssi_dbm != 0 && sm->view.rssi_dbm >= release) {
++			sm->rf_led_until_ms = sm->led_now + RADIO_LED_RF_ACTIVITY_HOLD_MS;
++		} else if (sm->rf_led_active && (int32_t)(sm->led_now - sm->rf_led_until_ms) >= 0) {
++			sm->rf_led_active = false;
++		}
++	}
+ 	led_signals(sm, &red, &green);
