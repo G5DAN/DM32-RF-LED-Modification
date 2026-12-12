@@ -1,0 +1,76 @@
+name: DM-32 RF LED firmware checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dm32-rf-led-checks
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Check out RF LED modification
+        uses: actions/checkout@v4
+
+      - name: Check out pinned DM32 integration source
+        uses: actions/checkout@v4
+        with:
+          repository: donttellmeimcute/DM32-nxdn-p25
+          ref: c6015d5844951e8fe4f7460d4835fdf0caf546ee
+          path: dm32
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential bison flex texinfo zlib1g-dev \
+            libgmp-dev libmpfr-dev libmpc-dev clang python3 nlohmann-json3-dev
+
+      - name: Restore C-SKY toolchain
+        id: toolchain
+        uses: actions/cache@v4
+        with:
+          path: dm32/toolchain
+          key: csky-toolchain-${{ runner.os }}-${{ hashFiles('dm32/tools/bootstrap_toolchain.sh', 'dm32/tools/bootstrap_newlib.sh', 'dm32/sources.lock.json') }}
+
+      - name: Build C-SKY toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        working-directory: dm32
+        env:
+          SOURCES_ONLY: research/toolchain
+          JOBS: 4
+        run: |
+          sh tools/bootstrap_toolchain.sh
+          sh tools/bootstrap_newlib.sh
+
+      - name: Install RF activity LED patch into build
+        run: python3 tools/enable_build_integration.py "$GITHUB_WORKSPACE/dm32"
+
+      - name: Apply integration stack and cross-compile firmware
+        working-directory: dm32
+        run: python3 tools/build_current.py --jobs 4
+
+      - name: Run relevant radio state-machine regression tests
+        working-directory: dm32/build/current/tests/host
+        run: |
+          set -eu
+          tests="radioCoreTest radioCoreTestNxdn radioCoreTestP25Nxdn radioCoreTestM17 radioCoreTestDstar radioCoreTestYsf"
+          make -j4 $tests
+          for t in $tests; do
+            ./"$t"
+          done
+
+      - name: Keep firmware image as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dm32-rf-led-test-build
+          path: dm32/build/current/build/dm32/rfoundry_dm32.bin
+          if-no-files-found: error
+          retention-days: 14
