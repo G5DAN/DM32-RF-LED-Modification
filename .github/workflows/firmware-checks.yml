@@ -13,6 +13,50 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  host-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out RF LED modification
+        uses: actions/checkout@v4
+
+      - name: Check out pinned DM32 integration source
+        uses: actions/checkout@v4
+        with:
+          repository: donttellmeimcute/DM32-nxdn-p25
+          ref: c6015d5844951e8fe4f7460d4835fdf0caf546ee
+          path: dm32
+
+      - name: Prepare patched source and apply RF LED overlay
+        run: |
+          python3 - <<'PY'
+          import importlib.util
+          import pathlib
+          import subprocess
+          import sys
+
+          root = pathlib.Path("dm32").resolve()
+          spec = importlib.util.spec_from_file_location("build_current", root / "tools" / "build_current.py")
+          module = importlib.util.module_from_spec(spec)
+          sys.modules[spec.name] = module
+          spec.loader.exec_module(module)
+          tree = root / "build" / "rf-led-host-check"
+          module.prepare(tree, dstar=True)
+          patch = pathlib.Path("rf-activity-led.patch").resolve()
+          subprocess.run(["git", "apply", "--binary", str(patch)], cwd=tree, check=True)
+          print("Integration patch stack and RF LED overlay applied cleanly.")
+          PY
+
+      - name: Run radio state-machine host tests
+        working-directory: dm32/build/rf-led-host-check/tests/host
+        run: |
+          set -eu
+          tests="radioCoreTest radioCoreTestNxdn radioCoreTestP25Nxdn radioCoreTestM17 radioCoreTestDstar radioCoreTestYsf"
+          make -j4 $tests
+          for t in $tests; do
+            ./"$t"
+          done
+
   firmware:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
