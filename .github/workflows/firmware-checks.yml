@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: dm32-rf-led-checks-${{ github.sha }}
-  cancel-in-progress: false
+  group: dm32-rf-led-checks
+  cancel-in-progress: true
 
 jobs:
   host-regression:
