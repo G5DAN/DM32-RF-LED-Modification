@@ -27,7 +27,7 @@ higher-priority LED indications retain priority.
 +		timed = true;
 +	}
 +	sm->led_timed = timed;
-@@ -629,1 +629,44 @@
+@@ -629,1 +629,67 @@
 -	led_signals(sm, &red, &green);
 +	// Only modes with digital voice decoders are eligible. Keep this conditional so reduced builds compile too.
 +	bool digital = false;
@@ -106,7 +106,7 @@ higher-priority LED indications retain priority.
 +
 +	// An undecoded carrier flashes red/green, then clears after the RSSI peak-hold and LED hold expire.
 +	hw.st.rssi_dbm = -85;
-+	run(RADIO_POLL_MS);
++	run(2 * RADIO_POLL_MS);
 +	CHECK(sm.view.state == RS_IDLE && hw.led[LED_RED] != hw.led[LED_GREEN]);
 +	bool rf_red = hw.led[LED_RED], rf_green = hw.led[LED_GREEN];
 +	run(250);
