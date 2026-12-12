@@ -4,16 +4,14 @@ Subject: [PATCH] DM32: flash red/green for undecoded digital RF activity
 The existing receive indication remains solid green for decoded digital
 voice. When a supported digital channel has RF above its squelch-derived
 RSSI threshold but no decoded voice, alternate red and green. Existing
-higher-priority LED indications (TX, deny, wake, stuck PTT, LEDs Off and
-scan indication) retain priority.
+higher-priority LED indications retain priority.
 
 --- a/core/radio/radio_sm.h
 +++ b/core/radio/radio_sm.h
-@@ -36,1 +36,4 @@
+@@ -36,1 +36,3 @@
  #define RADIO_LED_DENY_STEPS	6
 +#define RADIO_LED_RF_ACTIVITY_STEP_MS	250u
 +#define RADIO_LED_RF_ACTIVITY_HOLD_MS	150u
-+#define RADIO_LED_RF_ACTIVITY_L1_DBM	(-112)
 @@ -312,1 +312,3 @@
  	bool led_timed;			// a timed signal was showing at the last outputs(): the tick keeps calling it
 +	uint32_t rf_led_until_ms;	// undecoded digital RF activity: brief hold after RSSI drops
@@ -21,25 +19,41 @@ scan indication) retain priority.
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
 @@ -527,1 +527,7 @@
+ 	sm->led_timed = timed;
 +	// An undecoded digital carrier has no call state to light the LED. Keep this below existing timed signals.
 +	if (sm->rf_led_active && !*red && !*green) {
 +		*red = ((now / RADIO_LED_RF_ACTIVITY_STEP_MS) & 1u) == 0;
 +		*green = !*red;
 +		timed = true;
 +	}
- 	sm->led_timed = timed;
-@@ -629,1 +629,25 @@
-+	// The RSSI meter also sees undecoded digital carriers. Use the DM-32 DMR scan calibration:
-+	// SQL 1 opens at -112 dBm, each higher level adds 3 dB. Hysteresis and a short hold bridge burst gaps.
-+	bool digital = sm->view.ch.mode != RADIO_MODE_FM && !parked(&sm->view.ch);
-+	bool scanning = false;
-+#if CONFIG_SCAN
-+	scanning = scan_on(&sm->scan);
+@@ -629,1 +629,36 @@
+-	led_signals(sm, &red, &green);
++	// Only modes with digital voice decoders are eligible. Keep this conditional so reduced builds compile too.
++	bool digital = false;
++#if CONFIG_DMR
++	digital = digital || sm->view.ch.mode == RADIO_MODE_DMR;
 +#endif
-+	if (green || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping || scanning) {
++#if CONFIG_P25
++	digital = digital || sm->view.ch.mode == RADIO_MODE_P25;
++#endif
++#if CONFIG_NXDN
++	digital = digital || sm->view.ch.mode == RADIO_MODE_NXDN;
++#endif
++#if CONFIG_YSF
++	digital = digital || sm->view.ch.mode == RADIO_MODE_YSF;
++#endif
++#if CONFIG_M17
++	digital = digital || sm->view.ch.mode == RADIO_MODE_M17;
++#endif
++#if CONFIG_DSTAR
++	digital = digital || sm->view.ch.mode == RADIO_MODE_DSTAR;
++#endif
++	// RSSI threshold follows the existing DMR scan calibration: SQL 1 is -112 dBm, +3 dB per level.
++	// Apply 3 dB release hysteresis and a 150 ms hold to bridge gaps between modem bursts.
++	if (green || tx || !digital || sm->hotspot || bcast || sm->view.am || sm->view.rx_sleeping) {
 +		sm->rf_led_active = false;
 +	} else {
-+		int16_t threshold = RADIO_LED_RF_ACTIVITY_L1_DBM;
++		int16_t threshold = RADIO_DMR_SQL_L1_DBM;
 +		if (sm->view.squelch > 1) {
 +			threshold += (int16_t)(sm->view.squelch - 1u) * RADIO_SQL_DB_PER_STEP;
 +		}
@@ -53,4 +67,4 @@ scan indication) retain priority.
 +			sm->rf_led_active = false;
 +		}
 +	}
- 	led_signals(sm, &red, &green);
++	led_signals(sm, &red, &green);
